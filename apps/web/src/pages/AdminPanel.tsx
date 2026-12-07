@@ -20,8 +20,12 @@ interface Kpis {
     appointments: number; completed: number; cancelled: number;
     pendingCredentials: number; orders: number; usersNew30: number;
     proximas: number; tasaCompletado: number; promedioResenas: number; totalResenas: number;
+    ocupacionPromedio: number; ocupacionSemana: number;
   };
-  citasPorDia: { fecha: string; total: number; completadas: number }[];
+  citasPorDia: { fecha: string; total: number; completadas: number; ocupacion: number }[];
+  ocupacionEspecialistas: {
+    nombre: string; ocupadoMin: number; disponibleMin: number; pct: number; citas: number;
+  }[];
   ordenesPorEstado: Record<string, number>;
   topEspecialistas: { nombre: string; citas: number; resenas: number; promedio: number }[];
 }
@@ -100,7 +104,7 @@ function DashboardTab() {
 
   if (isLoading || !kpis) return <div className="card p-6 text-center text-garnet/60">Cargando indicadores...</div>;
 
-  const { resumen: r, citasPorDia, ordenesPorEstado, topEspecialistas } = kpis;
+  const { resumen: r, citasPorDia, ocupacionEspecialistas, ordenesPorEstado, topEspecialistas } = kpis;
   const pieData = Object.entries(ordenesPorEstado).map(([estado, value]) => ({
     name: ORDER_LABELS[estado] || estado,
     value,
@@ -114,9 +118,11 @@ function DashboardTab() {
     { label: 'Citas totales', value: r.appointments },
     { label: 'Próximas citas', value: r.proximas },
     { label: 'Tasa de completado', value: `${r.tasaCompletado}%` },
+    { label: 'Ocupación promedio (14d)', value: `${r.ocupacionPromedio}%` },
+    { label: 'Ocupación esta semana', value: `${r.ocupacionSemana}%` },
     { label: 'Órdenes de servicio', value: r.orders },
-    { label: 'Reseñas', value: r.totalResenas },
-    { label: 'Promedio reseñas', value: r.promedioResenas || '—' },
+    { label: 'Valoraciones', value: r.totalResenas },
+    { label: 'Promedio valoraciones', value: r.promedioResenas || '—' },
     { label: 'Citas canceladas', value: r.cancelled },
     { label: 'Credenciales pendientes', value: r.pendingCredentials },
   ];
@@ -148,18 +154,50 @@ function DashboardTab() {
         </div>
 
         <div className="card p-5">
-          <h3 className="font-extrabold text-garnet-deep uppercase mb-4">Órdenes por estado</h3>
+          <h3 className="font-extrabold text-garnet-deep uppercase mb-4">Nivel de ocupación por día (%)</h3>
           <ResponsiveContainer width="100%" height={260}>
-            <PieChart>
-              <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={3}>
-                {pieData.map((d, i) => (
-                  <Cell key={i} fill={ORDER_COLORS[Object.keys(ordenesPorEstado)[i]] || '#6366f1'} />
-                ))}
-              </Pie>
-              <Tooltip />
-              <Legend />
-            </PieChart>
+            <LineChart data={citasPorDia}>
+              <XAxis dataKey="fecha" tick={{ fontSize: 11 }} />
+              <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
+              <Tooltip formatter={(v: number) => `${v}%`} />
+              <Line
+                type="monotone"
+                dataKey="ocupacion"
+                name="Ocupación"
+                stroke="#9d174d"
+                strokeWidth={2.5}
+                dot={{ r: 3 }}
+              />
+            </LineChart>
           </ResponsiveContainer>
+        </div>
+      </div>
+
+      <div className="card p-5">
+        <h3 className="font-extrabold text-garnet-deep uppercase mb-1">Ocupación por especialista (esta semana)</h3>
+        <p className="text-xs text-garnet/50 mb-4">Minutos agendados vs. minutos disponibles según su horario configurado.</p>
+        <div className="flex flex-col gap-3">
+          {ocupacionEspecialistas.map((o) => (
+            <div key={o.nombre}>
+              <div className="flex justify-between text-sm mb-1">
+                <span className="font-semibold text-garnet-deep">{o.nombre}</span>
+                <span className="text-garnet/60">
+                  {o.pct}% · {Math.round(o.ocupadoMin / 60)}h de {Math.round(o.disponibleMin / 60)}h · {o.citas} citas
+                </span>
+              </div>
+              <div className="h-3 bg-rose-soft rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${
+                    o.pct >= 80 ? 'bg-emerald-500' : o.pct >= 40 ? 'bg-mauve' : 'bg-amber-400'
+                  }`}
+                  style={{ width: `${o.pct}%` }}
+                />
+              </div>
+            </div>
+          ))}
+          {ocupacionEspecialistas.length === 0 && (
+            <p className="text-sm text-garnet/50">Sin datos de ocupación.</p>
+          )}
         </div>
       </div>
 
